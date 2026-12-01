@@ -147,6 +147,18 @@ def git_clone(url:str,
     if rcode == 0 and commit:
         cmd = ['git', 'checkout', commit]
         rcode, sout, eout = proc_run(cmd, repo_dir, capture=True)
+    # if 'commit' names a branch, move to the current tip of its remote counterpart
+    if rcode == 0 and commit:
+        cmd = ['git', 'show-ref', '--verify', '--quiet', f'refs/remotes/origin/{commit}']
+        is_branch = subprocess.run(cmd, cwd=repo_dir).returncode == 0
+        if is_branch:
+            rcode, sout, eout = proc_run(['git', 'fetch', 'origin'], repo_dir, capture=True)
+            if rcode == 0:
+                cmd = ['git', 'checkout', '-B', commit, f'origin/{commit}']
+                rcode, sout, eout = proc_run(cmd, repo_dir, capture=True)
+    if rcode == 0:
+        _, head, _ = proc_run(['git', 'rev-parse', 'HEAD'], repo_dir, capture=True)
+        print(f'{ST} {repo_dir} at commit: {head}')
     return rcode, sout, eout
 #END git_clone  
 
@@ -432,19 +444,11 @@ def zlib_build(**kw) -> tuple[int, list[str], list[str]]:
     #shallow = kw[ZLIB].get('shallow')
     btype = kw[ZLIB].get('cmake_build_type', 'Release')
     gen = kw[ZLIB].get('cmake_gen', 'Ninja Multi-Config')
-    rcode, sout, eout = git_clone(url, src) if is_git else load_tar(url, path) # URL_ZLIB
+    rcode, sout, eout = git_clone(url, src, commit=commit if is_checkout else None) \
+        if is_git else load_tar(url, path) # URL_ZLIB
     outl.append(sout)
     errl.append(eout)
 
-    if is_git and is_checkout:
-        cmd = ['git', 'checkout', commit]
-        proc_run(cmd, src)
-    if is_git:
-        cmd = ['git', 'rev-parse', 'HEAD']
-        rcode, sout, eout = proc_run(cmd, src, capture=True)
-        chash = sout
-        print(f'{ST} building commit: {chash}')
-        
     # cmake configure
     # set CMAKE_INSTALL_PREFIX here because original zlib CMakeLists.txt uses it
     # to set cache variables used in installation at configure time (not a good solution).
@@ -740,6 +744,8 @@ def parasail_build(**kw) -> tuple[int, list[str], list[str]]:
            '-DBUILD_SHARED_LIBS=OFF',
            f'-DCMAKE_INSTALL_PREFIX={dist_dir}',
            f'-DCMAKE_BUILD_TYPE={btype}',
+           # GCC >= 14 makes this an error; parasail's (unconditionally built) tests trip it
+           '-DCMAKE_C_FLAGS=-Wno-error=incompatible-pointer-types',
            '-DCMAKE_POLICY_VERSION_MINIMUM=3.5']
     rcode, sout, eout = proc_run(cmd, capture=True)
     if rcode:
