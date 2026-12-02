@@ -73,7 +73,9 @@ struct Index {
 	 */
 	Index(Runopts & opts);
 	// Free the loaded part also when an error unwinds past the owner.
-	~Index() { unload(); }
+	// Defined in index.cpp: kmer/kmer_origin are incomplete here, and since C++20 the
+	// constexpr std::vector destructor is instantiated where ~Index is defined (libc++).
+	~Index();
 	Index(const Index&) = delete;
 	Index& operator=(const Index&) = delete;
 	void load(uint32_t idx_num, uint32_t idx_part, std::vector<std::pair<std::string, std::string>>& indexfiles, Refstats & refstats);

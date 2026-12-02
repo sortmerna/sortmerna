@@ -56,6 +56,7 @@ along with SortMeRNA. If not, see <http://www.gnu.org/licenses/>.
 #include "version.h"
 #include "build_version.h"
 #include "indexdb.hpp"
+#include <pthread.h> // BooPHF.h uses pthreads without including the header
 #include "BooPHF.h"
 #include "options.hpp"
 

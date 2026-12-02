@@ -346,6 +346,8 @@ void Index::load(uint32_t idx_num, uint32_t idx_part, std::vector<std::pair<std:
 	part = idx_part;
 } // ~Index::load
 
+Index::~Index() { unload(); }
+
 void Index::unload()
 {
 	// lookup_tbl
