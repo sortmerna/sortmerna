@@ -36,6 +36,7 @@ along with SortMeRNA. If not, see <http://www.gnu.org/licenses/>.
 
 
 #include <deque>
+#include <map>
 #include <algorithm>
 #include <locale>
 #include <string>
@@ -59,6 +60,56 @@ along with SortMeRNA. If not, see <http://www.gnu.org/licenses/>.
 namespace sortmerna {
 
 std::string string_hash(const std::string& val); // util.cpp
+
+namespace {
+struct IdxDescriptorCheck {
+	bool has_build = false; // descriptor exists and has a 'build' section
+	std::string mismatch;   // differing parameters, empty if all match
+};
+
+/**
+ * Compare the 'build' section of an index descriptor (*.idx_stats.yaml) with the
+ * parameters the current run would build the index with (see index_build_params).
+ * Only the flat block written by build_index is parsed: 'build:' then '  key: value' lines.
+ */
+IdxDescriptorCheck check_index_descriptor(const std::filesystem::path& yaml_path,
+	const std::vector<std::pair<std::string, std::string>>& expected)
+{
+	IdxDescriptorCheck res;
+	std::ifstream ifs(yaml_path);
+	if (!ifs) return res;
+
+	std::map<std::string, std::string> stored;
+	bool in_build = false;
+	for (std::string line; std::getline(ifs, line);) {
+		if (!line.empty() && line.back() == '\r') line.pop_back();
+		if (line.empty()) continue;
+		if (line[0] != ' ') { // top level key
+			in_build = (line == "build:");
+			res.has_build = res.has_build || in_build;
+			continue;
+		}
+		auto colon = line.find(':');
+		if (!in_build || colon == std::string::npos) continue;
+		auto key = line.substr(0, colon);
+		key.erase(0, key.find_first_not_of(' '));
+		auto val = line.substr(colon + 1);
+		val.erase(0, val.find_first_not_of(' '));
+		stored[key] = val;
+	}
+	if (!res.has_build) return res;
+
+	std::ostringstream ss;
+	for (auto const& [key, val] : expected) {
+		auto it = stored.find(key);
+		auto have = (it == stored.end()) ? std::string("<missing>") : it->second;
+		if (have != val)
+			ss << (ss.tellp() > 0 ? ", " : "") << key << " " << have << " (index) vs " << val << " (current)";
+	}
+	res.mismatch = ss.str();
+	return res;
+}
+} // namespace
 
 Index::Index(Runopts& opts) : index_num(0), part(0), number_elements(0), is_ready(false)
 {
@@ -102,10 +153,38 @@ Index::Index(Runopts& opts) : index_num(0), part(0), number_elements(0), is_read
 
 		if (count_indexed == opts.indexfiles.size() * sfxarr.size())
 		{
+			// All files are present. Reuse them only if the index descriptor shows they were
+			// built with the current parameters: the index file name hashes only the reference
+			// file name, so e.g. a different '-max_pos' maps to the same files.
 			is_ready = true;
-			INFO("Found ", count_indexed, " non-empty index files. Skipping indexing.\n");
-			if (opts.dbg_level == 2)
-				INFO("TODO: a better validation using an index descriptor to decide on indexing");
+			for (auto const& [refpath, idxpfx] : opts.indexfiles) {
+				auto yaml_path = idxpfx + ".idx_stats.yaml";
+				auto chk = check_index_descriptor(yaml_path, index_build_params(opts, refpath));
+				if (chk.has_build && chk.mismatch.empty())
+					continue;
+				if (opts.findex == 0) { // building is not allowed - the user manages the index
+					if (chk.has_build) {
+						SMR_THROW("Index [", idxpfx, "] of reference [", refpath, "] was built with different parameters: ",
+							chk.mismatch, ". Re-build it with '-", OPT_INDEX, " 1' or use matching options.");
+					}
+					WARN("Index [", idxpfx, "] has no build parameters in [", yaml_path,
+						"] (built by an older version?). Cannot verify it matches the current options - using it as is.");
+					continue;
+				}
+				if (chk.has_build) {
+					INFO("Index [", idxpfx, "] of reference [", refpath, "] was built with different parameters: ",
+						chk.mismatch, ". Going to re-build.");
+				}
+				else {
+					INFO("Index [", idxpfx, "] has no build parameters in [", yaml_path,
+						"] (missing or built by an older version). Going to re-build.");
+				}
+				is_ready = false;
+				break;
+			}
+			if (is_ready) {
+				INFO("Found ", count_indexed, " non-empty index files. Skipping indexing.\n");
+			}
 		}
 		else
 		{

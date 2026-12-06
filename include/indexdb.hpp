@@ -37,6 +37,9 @@ along with SortMeRNA. If not, see <http://www.gnu.org/licenses/>.
 #pragma once
 
 #include <sys/types.h>
+#include <string>
+#include <utility>
+#include <vector>
 
 #include "common.hpp"
 
@@ -66,6 +69,16 @@ extern const char map_nt[122];
 namespace sortmerna {
 
 int build_index(Runopts &opts);
+
+/**
+ * Parameters an index depends on, as written to the 'build' section of the index
+ * descriptor (*.idx_stats.yaml) and compared there before an existing index is reused.
+ * Single source for both the writer (build_index) and the check (Index::Index).
+ *
+ * @param refpath  reference file the index is built from
+ * @return ordered (key, value) pairs
+ */
+std::vector<std::pair<std::string, std::string>> index_build_params(const Runopts& opts, const std::string& refpath);
 
 struct NodeElement
 {

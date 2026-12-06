@@ -980,6 +980,21 @@ struct idx_yaml_part {
 	uint64_t pos_file_bytes;
 };
 
+std::vector<std::pair<std::string, std::string>> index_build_params(const Runopts& opts, const std::string& refpath)
+{
+	std::error_code ec;
+	auto ref_size = std::filesystem::file_size(refpath, ec);
+	std::ostringstream max_file_size;
+	max_file_size << opts.max_file_size;
+	return {
+		{"seed_win_len",  std::to_string(opts.seed_win_len)},
+		{"max_pos",       std::to_string(opts.max_pos)},
+		{"interval",      std::to_string(opts.interval)},
+		{"max_file_size", max_file_size.str()},
+		{"ref_size",      ec ? std::string("unknown") : std::to_string(ref_size)}, // the index name hashes only the file name
+	};
+}
+
 int build_index(Runopts& opts)
 {
 	std::stringstream ss;
@@ -1789,6 +1804,10 @@ int build_index(Runopts& opts)
 				uint64_t numseq_yaml = strs / 2;
 				yaml_out << std::fixed << std::setprecision(4);
 				yaml_out << "reference: " << idxpair.first << "\n";
+				// build parameters: compared by Index::Index before reusing this index
+				yaml_out << "build:\n";
+				for (auto const& [key, val] : index_build_params(opts, idxpair.first))
+					yaml_out << "  " << key << ": " << val << "\n";
 				yaml_out << "stats:\n";
 				yaml_out << "  numseq: "     << numseq_yaml           << "\n";
 				yaml_out << "  full_len: "   << full_len              << "\n";
