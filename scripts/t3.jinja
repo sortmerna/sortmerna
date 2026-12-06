@@ -32,19 +32,19 @@ validate:
       num_reads:     100000
       num_hits:       99999
       num_fail:           1
-      n_yid_ycov:     47981 # 47890/e=1 pass SW + %Cov + %ID
-      n_denovo:        4441 # 4414/e=1 pass SW & fail (%Cov & %ID)
-      num_groups:       265 # 264/e=1
+      n_yid_ycov:     47890 # was 47981 with a stale index built without -max_pos pass SW + %Cov + %ID
+      n_denovo:        4414 # was 4441 (stale index) pass SW & fail (%Cov & %ID)
+      num_groups:       264 # was 265 (stale index)
     aligned.fa:       99999
     other.fa:             1
-    aligned_denovo.fa: 4441 # 4414/e=1
-    otu_map.txt:        265  # 264/e=1
+    aligned_denovo.fa: 4414 # was 4441 (stale index)
+    otu_map.txt:        264  # was 265 (stale index)
     aligned.blast:
       num_recs:       99999 # num_pass_id_cov + num_denovo + num_y_id_n_cov + num_n_id_y_cov = num_hits
-      n_yid_ycov:     47981 # num_pass_id ⋂ num_pass_cov
+      n_yid_ycov:     47890 # num_pass_id ⋂ num_pass_cov
       n_yid_ncov:      1537 # ID + !COV
       n_nid_ycov:     46158 # !ID + COV
-      n_denovo:        4441 # 4414/e=1    !ID + !COV
+      n_denovo:        4414 # was 4441 (stale index)    !ID + !COV
   indices:
     silva-bac-16s-database-id85:
       stats:

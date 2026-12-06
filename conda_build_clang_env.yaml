@@ -1,0 +1,26 @@
+# conda env for building sortmerna with clang + libc++ (mirrors the macOS toolchain's stdlib)
+# conda env create -f conda_build_clang_env.yaml
+# conda activate sortmerna-build-clang
+# python setup.py --build-dir build-clang --dist-dir dist-clang all
+#   build-clang/ and dist-clang/ keep it apart from the GCC build in build/ and dist/:
+#   libc++ and libstdc++ static libraries cannot be mixed.
+name: sortmerna-build-clang
+channels:
+- conda-forge
+dependencies:
+- pyyaml
+- jinja2
+- requests
+- cmake
+- ninja
+- zlib
+- scikit-bio  # scripts/run.py test validation
+- clang>=21
+- clangxx>=21
+- libcxx-devel>=21
+- lld
+variables:
+  CC: clang
+  CXX: clang++
+  CXXFLAGS: -stdlib=libc++
+  LDFLAGS: -stdlib=libc++ -fuse-ld=lld

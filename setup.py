@@ -593,7 +593,7 @@ def smr_build(ver:str=None,
     sysroot, eout = get_sysroot() if is_conda_cpp else None, None
     if is_conda_cpp and sysroot:
         sysroot = Path(sysroot).resolve()
-    build_dir = sysroot / 'sortmerna/build' if is_conda_cpp and sysroot else 'build'
+    build_dir = sysroot / 'sortmerna/build' if is_conda_cpp and sysroot else kw.get('build_dir', 'build')
     rocksdb_src = kw.get(ROCKS).get('src')
     rocksdb_dist = sysroot / 'sortmerna' / kw[ROCKS].get('dist') if is_conda_cpp and sysroot \
                         else kw[ROCKS].get('dist') or Path(f'build/{rocksdb_src}/dist').absolute()
@@ -601,7 +601,7 @@ def smr_build(ver:str=None,
                     else kw[ZLIB].get('dist') or Path(f"build/{kw[ZLIB].get('src')}/dist").absolute()
     parasail_dist = sysroot / 'sortmerna' / kw[PARASAIL].get('dist') if is_conda_cpp and sysroot \
                         else kw[PARASAIL].get('dist') or Path(f"build/{kw[PARASAIL].get('src')}/dist").absolute()
-    install_dir = Path(build_dir) / 'dist' if is_conda_cpp and sysroot else 'dist'
+    install_dir = Path(build_dir) / 'dist' if is_conda_cpp and sysroot else kw.get('dist_dir', 'dist')
     
     if is_checkout and ver and Path('.git').exists():
         cmd = ['git', 'checkout', ver]
@@ -637,10 +637,11 @@ def smr_build(ver:str=None,
             msg = f'{ST} file not found {toolchain}'
             print(msg)
             raise ValueError(msg)
-        cmd.append(f'-DZLIB_ROOT={zlib_dist}')
-        cmd.append(f'-DROCKSDB_DIST={rocksdb_dist}')
-        cmd.append(f'-DPARASAIL_DIST={parasail_dist}')
-        cmd.append(f'-DCMAKE_INSTALL_PREFIX={str(install_dir)}')
+    # always explicit (the presets hard-code build/ and dist/), so --build-dir/--dist-dir apply
+    cmd.append(f'-DZLIB_ROOT={Path(zlib_dist).absolute().as_posix()}')
+    cmd.append(f'-DROCKSDB_DIST={Path(rocksdb_dist).absolute().as_posix()}')
+    cmd.append(f'-DPARASAIL_DIST={Path(parasail_dist).absolute().as_posix()}')
+    cmd.append(f'-DCMAKE_INSTALL_PREFIX={Path(install_dir).absolute().as_posix()}')
     if kw.get('vb'):
         cmd.append('-DCMAKE_EXPORT_COMPILE_COMMANDS=1')
     if kw.get('loglevel'):
@@ -913,13 +914,22 @@ if __name__ == "__main__":
     if args.toolchain:
         config['toolchain'] = args.toolchain
 
+    # Root of all build trees (sortmerna + 3rd-party) and the install prefix. Changing them
+    # lets differently-compiled builds (e.g. GCC/libstdc++ vs clang/libc++) coexist.
+    build_root = Path(args.build_dir or 'build').as_posix().rstrip('/')
+    config['build_dir'] = build_root
+    config['dist_dir'] = Path(args.dist_dir or 'dist').as_posix()
+    for pkg in config.values():
+        if isinstance(pkg, dict) and str(pkg.get('build', '')).startswith('build/'):
+            pkg['build'] = build_root + pkg['build'][len('build'):]
+
     # zlib
     if getattr(args, 'zlib_src', None):
         config['zlib']['src'] = args.zlib_src
     if getattr(args, 'zlib_dist', None):
         config['zlib']['dist'] = args.zlib_dist
     else:
-        config['zlib']['dist'] = f"build/{config['zlib']['src']}/dist"
+        config['zlib']['dist'] = f"{build_root}/{config['zlib']['src']}/dist"
     if getattr(args, 'zlib_git', False) or getattr(args, 'build_dev', False):
         config['zlib']['is_git'] = True
 
@@ -929,7 +939,7 @@ if __name__ == "__main__":
     if getattr(args, 'rocksdb_dist', None):
         config['rocksdb']['dist'] = args.rocksdb_dist
     else:
-        config['rocksdb']['dist'] = f"build/{config['rocksdb']['src']}/dist"
+        config['rocksdb']['dist'] = f"{build_root}/{config['rocksdb']['src']}/dist"
     if getattr(args, 'rocksdb_git', False) or getattr(args, 'build_dev', False):
         config['rocksdb']['is_git'] = True
 
@@ -955,7 +965,7 @@ if __name__ == "__main__":
     if getattr(args, 'parasail_dist', None):
         config['parasail']['dist'] = args.parasail_dist
     else:
-        config['parasail']['dist'] = f"build/{config['parasail']['src']}/dist"
+        config['parasail']['dist'] = f"{build_root}/{config['parasail']['src']}/dist"
 
     if args.vb:
         config['vb'] = True
@@ -968,7 +978,7 @@ if __name__ == "__main__":
 
     if args.name == ALL:
         if getattr(args, 'clean', False):
-            rcode, sout, eout = clean('build')
+            rcode, sout, eout = clean(build_root)
         if not getattr(args, 'cmake_preset', None):
             args.cmake_preset = 'LIN_release'
         rcode, outl, errl = zlib_build(**config)
