@@ -53,7 +53,7 @@ Adding a C API library (details below). The main functionality is unchanged. The
 
 ## Getting Started
 
-SortMeRNA 6 is C++17 compliant. It uses CMake as the build system, and can be run/built on Linux, Mac, and on AMD64 and ARM64 architectures. Support for native Windows was dropped in version 6.0. WSL can be used to run Sortmerna on Windows.
+SortMeRNA 6 is C++23 compliant. It uses CMake as the build system, and can be run/built on Linux, Mac, and on AMD64 and ARM64 architectures. Support for native Windows was dropped in version 6.0. WSL can be used to run Sortmerna on Windows.
 
 ### Using Conda package
 
