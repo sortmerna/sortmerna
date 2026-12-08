@@ -135,6 +135,13 @@ def git_clone(url:str,
         print(msg)
         Path(repo_dir).parent.mkdir(parents=True) # create parent repo
 
+    # existing sources that are not a clone (e.g. an extracted tarball): use as they are.
+    # Running git in there would act on the enclosing sortmerna repository.
+    if Path(repo_dir).is_dir() and any(Path(repo_dir).iterdir()) and not (Path(repo_dir) / '.git').exists():
+        msg = f'{ST} {repo_dir} exists and is not a git clone - using it as is'
+        print(msg)
+        return 0, msg, None
+
     # check clone already exists
     if Path(repo_dir).exists() and (Path(repo_dir) / '.git').exists():
         msg = f'{ST} git clone already exists: {repo_dir}'
@@ -144,6 +151,12 @@ def git_clone(url:str,
     else: # do clone
         cmd = [ 'git', 'clone', url, repo_dir]
         rcode, sout, eout = proc_run(cmd)
+    if rcode == 0 and commit:
+        # an existing clone may predate the pinned commit - fetch it if missing
+        cmd = ['git', 'cat-file', '-e', f'{commit}^{{commit}}']
+        if subprocess.run(cmd, cwd=repo_dir, capture_output=True).returncode != 0:
+            print(f'{ST} {commit} not in {repo_dir} - fetching')
+            rcode, sout, eout = proc_run(['git', 'fetch', 'origin'], repo_dir, capture=True)
     if rcode == 0 and commit:
         cmd = ['git', 'checkout', commit]
         rcode, sout, eout = proc_run(cmd, repo_dir, capture=True)
@@ -524,10 +537,12 @@ def rocksdb_build(link_type:str='t1', **kw) -> tuple[int, list[str], list[str]]:
     presets_file = kw.get(ROCKS).get('preset')
     rcode, sout, eout = git_clone(url, src) if is_git else load_tar(url, src)
 
-    if is_git and is_checkout:
+    # only inside a real clone: in an extracted tarball git would act on the enclosing sortmerna repo
+    is_clone = (Path(src) / '.git').exists()
+    if is_git and is_checkout and is_clone:
         cmd = ['git', 'checkout', commit] if commit  else ['git', 'checkout', 'master']
         rcode, sout, eout = proc_run(cmd, src)
-    if is_git:
+    if is_git and is_clone:
         cmd = ['git', 'rev-parse', 'HEAD']
         rcode, sout, eout = proc_run(cmd, src, capture=True)
         chash = sout
@@ -553,6 +568,10 @@ def rocksdb_build(link_type:str='t1', **kw) -> tuple[int, list[str], list[str]]:
         f'-DCMAKE_POLICY_DEFAULT_CMP0074=NEW'
     ]
     cmd.append(f'-DZLIB_ROOT:PATH={Path(zlib_dist).as_posix()}')
+    # RocksDB 7.10 uses uint*_t in headers without <cstdint>, which GCC >= 13 no longer
+    # includes transitively. Keep $CXXFLAGS (e.g. -stdlib=libc++): -DCMAKE_CXX_FLAGS replaces it.
+    cxxflags = ' '.join(f for f in [os.environ.get('CXXFLAGS', ''), '-include cstdint'] if f)
+    cmd.append(f'-DCMAKE_CXX_FLAGS={cxxflags}')
     if is_conda_cpp and sysroot:
         toolchain = Path(kw.get('toolchain')) if kw.get('toolchain') else Path.cwd() / 'cmake/conda_tc.cmake'
         if toolchain.exists():
